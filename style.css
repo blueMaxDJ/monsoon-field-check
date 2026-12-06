@@ -157,3 +157,13 @@ footer { display: flex; flex-wrap: wrap; gap: 8px 18px; padding-block: 25px; fon
   .rain-explainer { padding-top: 9px }
   .location-options { justify-content: start }
 }
+
+.crop-panel { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line) }
+.crop-panel h3 { margin-top: 5px }
+.crop-panel a { display: inline-block; margin-top: 8px; font-size: .9rem }
+.crop-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none }
+.crop-list:empty { display: none }
+.crop-list li { border-radius: 7px; padding: 4px 8px; background: var(--leaf); color: var(--pine); font-size: .875rem; font-weight: 650 }
+.forecast-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; width: 100% }
+.model-option { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; font-size: .875rem; font-weight: 650 }
+.imd-links { display: flex; flex-wrap: wrap; gap: 4px 15px; margin-top: 9px; font-size: .875rem }

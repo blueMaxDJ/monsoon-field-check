@@ -56,17 +56,32 @@
             <option value="washim">Washim</option>
           </select>
         </div>
+        <aside class="crop-panel" aria-labelledby="crop-title">
+          <p id="selected-location" role="status">Parbhani</p>
+          <h3 id="crop-title">Crops in the IMD advisory</h3>
+          <p id="crop-status" class="caption" role="status">Checking the latest district bulletin…</p>
+          <ul id="crop-list" class="crop-list" aria-label="Crops with official advice"></ul>
+          <p id="crop-note" class="caption" hidden>See the bulletin for advice by growth stage and any sowing guidance.</p>
+          <a id="crop-bulletin" href="https://mausam.imd.gov.in/responsive/agromet_adv_ser_district_current_en.php" target="_blank" rel="noopener">Browse IMD district bulletins</a>
+        </aside>
       </section>
     </div>
 
     <section id="rainfall" aria-labelledby="rainfall-title">
       <div class="section-heading">
         <h2 id="rainfall-title" tabindex="-1">Rainfall outlook</h2>
-        <p id="selected-location" role="status">Parbhani</p>
       </div>
       <div class="rain-grid">
         <article class="panel metric forecast-card">
-          <h3>Next 3 days</h3>
+          <div class="forecast-heading">
+            <h3>Next 3 days</h3>
+            <label class="model-option">Forecast model
+              <select id="forecast-model">
+                <option value="ecmwf_ifs025">ECMWF</option>
+                <option value="gfs025">NOAA GEFS</option>
+              </select>
+            </label>
+          </div>
           <p class="number" id="forecast-range" aria-live="polite">—</p>
           <p class="caption" id="forecast-note">Loading rainfall forecast…</p>
           <div class="threshold-row">
@@ -77,6 +92,10 @@
             <p class="chance" id="chance" aria-live="polite">—</p>
           </div>
           <p id="chance-note" class="caption">Total rain over the next 72 hours.</p>
+          <div class="imd-links">
+            <a href="https://mausamgram.imd.gov.in/" target="_blank" rel="noopener">IMD local forecast</a>
+            <a href="https://mausam.imd.gov.in/responsive/monsooninformation.php" target="_blank" rel="noopener">IMD monsoon outlook</a>
+          </div>
         </article>
         <article class="panel metric recent-card">
           <h3>Past 7 days</h3>

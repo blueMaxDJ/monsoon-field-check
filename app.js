@@ -1,7 +1,9 @@
+import { showCropAdvisory } from "./crop-advisory.js";
+
 const areas = {
-  parbhani: { name: "Parbhani", latitude: 19.27, longitude: 76.76 },
-  beed: { name: "Beed", latitude: 18.99, longitude: 75.76 },
-  washim: { name: "Washim", latitude: 20.11, longitude: 77.13 },
+  parbhani: { name: "Parbhani", district: "Parbhani", state: "Maharashtra", latitude: 19.27, longitude: 76.76 },
+  beed: { name: "Beed", district: "Beed", state: "Maharashtra", latitude: 18.99, longitude: 75.76 },
+  washim: { name: "Washim", district: "Washim", state: "Maharashtra", latitude: 20.11, longitude: 77.13 },
 };
 
 const element = (id) => document.getElementById(id);
@@ -17,6 +19,7 @@ let searchTimer;
 let locationMap;
 let locationMarker;
 let areaRequest;
+let forecastRequest;
 let sceneRequest;
 let pastRain;
 let forecast;
@@ -45,10 +48,10 @@ function sortedTotals(members, start, count) {
     .sort((a, b) => a - b);
 }
 
-async function readForecast(area, signal) {
+async function readForecast(area, model, signal) {
   const url = endpoint("https://ensemble-api.open-meteo.com/v1/ensemble", {
     latitude: area.latitude, longitude: area.longitude, hourly: "precipitation",
-    models: "ecmwf_ifs025", timezone: "GMT", forecast_days: 5,
+    models: model, timezone: "GMT", forecast_days: 5,
   });
   const { hourly } = await getJSON(url, signal);
   const times = hourly.time.map((time) => Date.parse(time + "Z"));
@@ -233,13 +236,10 @@ function updateArea(area) {
   areaRequest?.abort();
   areaRequest = new AbortController();
   const { signal } = areaRequest;
-  pastRain = forecast = undefined;
+  pastRain = undefined;
   element("past-total").textContent = "—";
-  element("forecast-range").textContent = "—";
   element("past-note").textContent = "Loading recent rainfall…";
-  element("forecast-note").textContent = "Loading rainfall forecast…";
-  showChance();
-  chart();
+  updateForecast(area);
   updateScenes(area);
   updateRadar(area, signal);
 
@@ -255,8 +255,20 @@ function updateArea(area) {
     element("past-note").textContent = "Recent rainfall is currently unavailable.";
     chart();
   });
+}
 
-  readForecast(area, signal).then((result) => {
+function updateForecast(area) {
+  forecastRequest?.abort();
+  forecastRequest = new AbortController();
+  const { signal } = forecastRequest;
+  const model = element("forecast-model").value;
+  forecast = undefined;
+  element("forecast-range").textContent = "—";
+  element("forecast-note").textContent = "Loading rainfall forecast…";
+  showChance();
+  chart();
+
+  readForecast(area, model, signal).then((result) => {
     if (signal.aborted) return;
     forecast = result;
     const low = formatAmount.format(quantile(forecast.totals, 0.1));
@@ -294,6 +306,7 @@ function selectArea(area, shortcut = "", recenter = true) {
     locationMarker.setLatLng(point);
     if (recenter && element("map-picker").open) locationMap.setView(point, Math.max(locationMap.getZoom(), 8));
   }
+  showCropAdvisory(area);
   updateArea(area);
 }
 
@@ -337,7 +350,8 @@ async function searchPlaces() {
       button.textContent = name;
       button.addEventListener("click", () => {
         element("place-query").value = place.name;
-        selectArea({ name, latitude: place.latitude, longitude: place.longitude });
+        selectArea({ name, latitude: place.latitude, longitude: place.longitude,
+          district: place.admin2 ?? (place.feature_code === "ADM2" ? place.name : undefined), state: place.admin1 });
         element("rainfall-title").focus();
       });
       item.append(button);
@@ -400,6 +414,7 @@ element("coordinate-form").addEventListener("submit", (event) => {
   selectCoordinates(element("latitude").valueAsNumber, element("longitude").valueAsNumber, true);
 });
 element("threshold").addEventListener("change", showChance);
+element("forecast-model").addEventListener("change", () => updateForecast(selectedArea));
 element("period").addEventListener("change", () => updateScenes(selectedArea));
 for (const [id, period] of [["past-tab", "past"], ["future-tab", "future"]]) {
   element(id).addEventListener("click", () => { shownPeriod = period; chart(); });
