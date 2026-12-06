@@ -13,13 +13,14 @@ const hour = 3_600_000;
 const radarLayer = "NISAR_L2_Geocoded_Polarimetric_Covariance";
 let selectedArea = areas.parbhani;
 let searchRequest;
+let searchTimer;
 let locationMap;
 let locationMarker;
 let areaRequest;
 let sceneRequest;
 let pastRain;
 let forecast;
-let shownPeriod = "past";
+let shownPeriod = "future";
 
 function endpoint(base, params) {
   const url = new URL(base);
@@ -90,7 +91,7 @@ function showChance() {
   const count = forecast?.totals.filter((amount) => amount + 1e-8 >= threshold).length;
   element("chance").textContent = forecast ? `${Math.round(100 * count / forecast.totals.length)}%` : "—";
   element("chance-note").textContent = forecast ?
-    `${count} of ${forecast.totals.length} ensemble members reach this total.` : "Over the next 72 hours.";
+    `${count} of ${forecast.totals.length} model runs reach this total.` : "Over the next 72 hours.";
 }
 
 function chart() {
@@ -100,8 +101,8 @@ function chart() {
   element("past-tab").setAttribute("aria-pressed", String(historical));
   element("future-tab").setAttribute("aria-pressed", String(!historical));
   element("chart-note").textContent = historical ?
-    "Seven completed days, model estimates from Open-Meteo." :
-    "Median totals for consecutive 24-hour windows, from the forecast start time.";
+    "Model estimates for the last seven complete days." :
+    "Middle forecast from the model runs for each 24-hour period.";
   container.replaceChildren();
   if (!Array.isArray(series)) {
     container.textContent = series === null ? "Rainfall data is currently unavailable." : "Loading rainfall…";
@@ -136,7 +137,7 @@ async function updateRadar(area, signal) {
   fullScene.hidden = true;
   status.hidden = false;
   status.textContent = "Loading radar imagery…";
-  element("radar-caption").textContent = "NASA Worldview · L-band radar backscatter";
+  element("radar-caption").textContent = "L-band radar backscatter";
   const bbox = [area.longitude - 0.22, area.latitude - 0.11, area.longitude + 0.22, area.latitude + 0.11].map((coordinate) => coordinate.toFixed(3)).join(",");
   const viewer = (date) => endpoint("https://worldview.earthdata.nasa.gov/", {
     l: `Reference_Labels_15m,${radarLayer}_12Day`, v: bbox, t: date + "-T00:00:00Z",
@@ -161,7 +162,7 @@ async function updateRadar(area, signal) {
     image.onload = () => {
       if (signal.aborted) return;
       status.hidden = true;
-      element("radar-caption").textContent = `${fullDate.format(new Date(date))} · Full radar scene covering the selected point`;
+      element("radar-caption").textContent = `${fullDate.format(new Date(date))} · Radar image covering the selected point`;
     };
     image.onerror = () => {
       if (!signal.aborted) status.textContent = "Preview unavailable. Open the interactive map.";
@@ -200,7 +201,7 @@ async function updateScenes(area) {
   sceneRequest = new AbortController();
   const { signal } = sceneRequest;
   const summary = element("scene-summary");
-  summary.textContent = "Checking the Alaska Satellite Facility catalog…";
+  summary.textContent = "Checking the satellite catalogue…";
   element("scenes").replaceChildren();
   const historic = element("period").value === "monsoon";
   const start = new Date(Date.now() - 90 * 24 * hour).toISOString();
@@ -217,14 +218,14 @@ async function updateScenes(area) {
     if (signal.aborted) return;
     const scenes = [...byDate.values()].sort((a, b) => b.startTime.localeCompare(a.startTime));
     if (!scenes.length) {
-      summary.textContent = "No catalogued SME2 scenes intersect this point in the selected period.";
+      summary.textContent = "No soil moisture scenes found for this location and date range.";
       return;
     }
     const latest = fullDate.format(new Date(scenes[0].startTime));
-    summary.textContent = `${scenes.length} acquisition dates · Latest ${latest}${scenes.length > 10 ? " · Showing the 10 most recent" : ""}`;
+    summary.textContent = `${scenes.length} capture ${scenes.length === 1 ? "date" : "dates"} · Latest ${latest}${scenes.length > 10 ? " · Showing the 10 most recent" : ""}`;
     renderSceneRows(scenes);
   } catch {
-    if (!signal.aborted) summary.textContent = "The NISAR catalog is currently unavailable. Try again later.";
+    if (!signal.aborted) summary.textContent = "The satellite catalogue is unavailable right now.";
   }
 }
 
@@ -236,7 +237,7 @@ function updateArea(area) {
   element("past-total").textContent = "—";
   element("forecast-range").textContent = "—";
   element("past-note").textContent = "Loading recent rainfall…";
-  element("forecast-note").textContent = "Loading ensemble forecast…";
+  element("forecast-note").textContent = "Loading rainfall forecast…";
   showChance();
   chart();
   updateScenes(area);
@@ -261,13 +262,13 @@ function updateArea(area) {
     const low = formatAmount.format(quantile(forecast.totals, 0.1));
     const high = formatAmount.format(quantile(forecast.totals, 0.9));
     element("forecast-range").textContent = low === high ? `${low} mm` : `${low}–${high} mm`;
-    element("forecast-note").textContent = `Middle 80% of ECMWF runs · From ${localTime.format(forecast.start)} IST`;
+    element("forecast-note").textContent = `Middle 80% of model runs · From ${localTime.format(forecast.start)} IST`;
     showChance();
     chart();
   }).catch(() => {
     if (signal.aborted) return;
     forecast = null;
-    element("forecast-note").textContent = "Ensemble forecast is currently unavailable.";
+    element("forecast-note").textContent = "Rainfall forecast is currently unavailable.";
     showChance();
     chart();
   });
@@ -279,6 +280,7 @@ function displayCoordinates(latitude, longitude) {
 
 function selectArea(area, shortcut = "", recenter = true) {
   selectedArea = area;
+  clearTimeout(searchTimer);
   searchRequest?.abort();
   element("search-status").textContent = "";
   element("search-results").hidden = true;
@@ -299,8 +301,8 @@ function selectCoordinates(latitude, longitude, recenter) {
   selectArea({ name: "Selected point", latitude, longitude }, "", recenter);
 }
 
-async function searchPlaces(event) {
-  event.preventDefault();
+async function searchPlaces() {
+  clearTimeout(searchTimer);
   searchRequest?.abort();
   searchRequest = new AbortController();
   const { signal } = searchRequest;
@@ -315,7 +317,7 @@ async function searchPlaces(event) {
   }
   status.textContent = "Searching for places…";
   const url = endpoint("https://geocoding-api.open-meteo.com/v1/search", {
-    name: query, countryCode: "IN", count: 8, language: "en",
+    name: query, countryCode: "IN", count: 5, language: "en",
   });
   try {
     const { results = [] } = await getJSON(url, signal);
@@ -336,7 +338,7 @@ async function searchPlaces(event) {
       button.addEventListener("click", () => {
         element("place-query").value = place.name;
         selectArea({ name, latitude: place.latitude, longitude: place.longitude });
-        element("place-query").focus();
+        element("rainfall-title").focus();
       });
       item.append(button);
       list.append(item);
@@ -381,7 +383,17 @@ element("location").addEventListener("change", (event) => {
   const shortcut = event.target.value;
   selectArea(areas[shortcut], shortcut);
 });
-element("place-search").addEventListener("submit", searchPlaces);
+element("place-search").addEventListener("submit", (event) => {
+  event.preventDefault();
+  searchPlaces();
+});
+element("place-query").addEventListener("input", (event) => {
+  clearTimeout(searchTimer);
+  searchRequest?.abort();
+  element("search-status").textContent = "";
+  element("search-results").hidden = true;
+  if (event.target.value.trim().length >= 3) searchTimer = setTimeout(searchPlaces, 400);
+});
 element("map-picker").addEventListener("toggle", openLocationMap);
 element("coordinate-form").addEventListener("submit", (event) => {
   event.preventDefault();
