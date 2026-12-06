@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Rainfall outlook and NISAR coverage for a pilot sowing planner in Maharashtra.">
+  <title>Monsoon Field Check</title>
+  <link rel="stylesheet" href="./style.css">
+  <script src="./app.js" type="module"></script>
+</head>
+<body>
+  <header class="topbar"><div class="shell top-inner"><a href="./" class="brand">Monsoon Field Check</a><span>Maharashtra pilot</span></div></header>
+  <main class="shell">
+    <section class="intro">
+      <div><p class="eyebrow">Rainfed agriculture</p><h1>Is there a sowing window?</h1><p class="lead">Compare recent rain, the next 72 hours, and what NISAR has captured near your area.</p></div>
+      <label class="location">Pilot area<select id="location"><option value="parbhani">Parbhani</option><option value="beed">Beed</option><option value="washim">Washim</option></select></label>
+    </section>
+    <section class="cards" aria-label="Rainfall summary">
+      <article class="panel metric"><h2>Rain in the last 7 days</h2><p class="number" id="past-total">—</p><p id="past-note" aria-live="polite">Loading recent rainfall…</p></article>
+      <article class="panel metric"><h2>Rain in the next 72 hours</h2><p class="number" id="forecast-range">—</p><p id="forecast-note" aria-live="polite">Loading ensemble forecast…</p></article>
+      <article class="panel metric"><h2>Chance of reaching</h2><label class="sr-only" for="threshold">72-hour rainfall threshold</label><select id="threshold"><option value="10">10 mm</option><option value="20" selected>20 mm</option><option value="30">30 mm</option><option value="50">50 mm</option></select><p class="number compact" id="chance" aria-live="polite">—</p><p id="chance-note">Over the next 72 hours.</p></article>
+    </section>
+    <div class="detail">
+      <section class="panel rain-panel">
+        <h2>Rainfall by day</h2>
+        <div class="segmented" aria-label="Rainfall period"><button id="past-tab" type="button" aria-pressed="true">Past 7 days</button><button id="future-tab" type="button" aria-pressed="false">Next 72 hours</button></div>
+        <div id="chart" class="chart" aria-live="polite">Loading rainfall…</div>
+        <p class="caption" id="chart-note"></p>
+      </section>
+      <section class="panel radar-panel">
+        <h2>NISAR radar imagery</h2>
+        <div class="radar"><img id="radar-image" alt="False-color NISAR radar imagery around the selected area"><span id="radar-state">Loading radar imagery…</span></div>
+        <p class="caption" id="radar-caption">NASA Worldview · L-band radar backscatter</p>
+        <a id="map-link" href="https://worldview.earthdata.nasa.gov/" target="_blank" rel="noopener">Open interactive map</a> <a id="scene-image-link" target="_blank" rel="noopener" hidden>Open full radar scene</a>
+      </section>
+    </div>
+    <section class="panel coverage">
+      <div class="coverage-head"><div><h2>NISAR soil moisture coverage</h2><p>See when the satellite collected a scene near your selected point.</p></div><label class="period">Period<select id="period"><option value="recent">Last 90 days</option><option value="monsoon">2026 monsoon</option></select></label></div>
+      <p id="scene-summary" aria-live="polite">Checking the Alaska Satellite Facility catalog…</p>
+      <div class="table-wrap" id="scenes"></div>
+      <p class="caption">SME2 is provisional. A scene footprint does not guarantee a usable reading at your point. Earthdata Login is required to download the moisture and quality flags.</p>
+    </section>
+    <section class="guidance"><div><h2>Before sowing</h2><p>Check seed-depth moisture in the field and consult your local crop advisory. Rainfall thresholds help interpret the forecast and vary by crop and soil.</p></div><a href="https://imdagrimet.gov.in/" target="_blank" rel="noopener">IMD crop advisories</a></section>
+  </main>
+  <footer class="shell"><a href="https://open-meteo.com/" target="_blank" rel="noopener">Weather data by Open-Meteo</a><a href="https://mausam.imd.gov.in/responsive/SeasonalForecast.php" target="_blank" rel="noopener">IMD 2026 seasonal outlook</a><a href="https://nisar-docs.asf.alaska.edu/sme2/" target="_blank" rel="noopener">NASA / ASF soil moisture guide</a><a href="https://nisar-docs.asf.alaska.edu/worldview/" target="_blank" rel="noopener">NASA radar imagery guide</a></footer>
+</body>
+</html>
