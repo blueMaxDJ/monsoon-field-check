@@ -11,6 +11,10 @@ const fullDate = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "shor
 const localTime = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 const hour = 3_600_000;
 const radarLayer = "NISAR_L2_Geocoded_Polarimetric_Covariance";
+let selectedArea = areas.parbhani;
+let searchRequest;
+let locationMap;
+let locationMarker;
 let areaRequest;
 let sceneRequest;
 let pastRain;
@@ -157,7 +161,7 @@ async function updateRadar(area, signal) {
     image.onload = () => {
       if (signal.aborted) return;
       status.hidden = true;
-      element("radar-caption").textContent = `${fullDate.format(new Date(date))} · Full radar scene covering the pilot point`;
+      element("radar-caption").textContent = `${fullDate.format(new Date(date))} · Full radar scene covering the selected point`;
     };
     image.onerror = () => {
       if (!signal.aborted) status.textContent = "Preview unavailable. Open the interactive map.";
@@ -224,8 +228,7 @@ async function updateScenes(area) {
   }
 }
 
-function updateArea() {
-  const area = areas[element("location").value];
+function updateArea(area) {
   areaRequest?.abort();
   areaRequest = new AbortController();
   const { signal } = areaRequest;
@@ -270,10 +273,123 @@ function updateArea() {
   });
 }
 
-element("location").addEventListener("change", updateArea);
+function displayCoordinates(latitude, longitude) {
+  return `${latitude.toFixed(4)}°, ${longitude.toFixed(4)}°`;
+}
+
+function selectArea(area, shortcut = "", recenter = true) {
+  selectedArea = area;
+  searchRequest?.abort();
+  element("search-status").textContent = "";
+  element("search-results").hidden = true;
+  element("search-results").replaceChildren();
+  element("location").value = shortcut;
+  element("latitude").value = area.latitude;
+  element("longitude").value = area.longitude;
+  element("selected-location").textContent = `${area.name} · ${displayCoordinates(area.latitude, area.longitude)}`;
+  if (locationMap) {
+    const point = [area.latitude, area.longitude];
+    locationMarker.setLatLng(point);
+    if (recenter && element("map-picker").open) locationMap.setView(point, Math.max(locationMap.getZoom(), 8));
+  }
+  updateArea(area);
+}
+
+function selectCoordinates(latitude, longitude, recenter) {
+  selectArea({ name: "Selected point", latitude, longitude }, "", recenter);
+}
+
+async function searchPlaces(event) {
+  event.preventDefault();
+  searchRequest?.abort();
+  searchRequest = new AbortController();
+  const { signal } = searchRequest;
+  const query = element("place-query").value.trim();
+  const status = element("search-status");
+  const list = element("search-results");
+  list.replaceChildren();
+  list.hidden = true;
+  if (query.length < 2) {
+    status.textContent = "Enter at least two characters to search.";
+    return;
+  }
+  status.textContent = "Searching for places…";
+  const url = endpoint("https://geocoding-api.open-meteo.com/v1/search", {
+    name: query, countryCode: "IN", count: 8, language: "en",
+  });
+  try {
+    const { results = [] } = await getJSON(url, signal);
+    if (signal.aborted) return;
+    const places = results.filter((place) => place.country_code === "IN" &&
+      Number.isFinite(place.latitude) && Number.isFinite(place.longitude));
+    if (!places.length) {
+      status.textContent = "No matching places. Try a nearby town or pick a point on the map.";
+      return;
+    }
+    for (const place of places) {
+      const region = [place.admin2, place.admin1].filter((name) => name && name !== place.name);
+      const name = [place.name, ...new Set(region)].join(", ");
+      const item = document.createElement("li");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = name;
+      button.addEventListener("click", () => {
+        element("place-query").value = place.name;
+        selectArea({ name, latitude: place.latitude, longitude: place.longitude });
+        element("place-query").focus();
+      });
+      item.append(button);
+      list.append(item);
+    }
+    status.textContent = `${places.length} matching ${places.length === 1 ? "place" : "places"}. Choose a result.`;
+    list.hidden = false;
+  } catch {
+    if (!signal.aborted) status.textContent = "Place search is unavailable. You can still use the map or enter coordinates.";
+  }
+}
+
+function openLocationMap() {
+  if (!element("map-picker").open) return;
+  if (locationMap) {
+    locationMap.invalidateSize();
+    if (!locationMap.getBounds().contains(locationMarker.getLatLng())) locationMap.panTo(locationMarker.getLatLng());
+    return;
+  }
+  const leaflet = window.L;
+  if (!leaflet) {
+    element("location-map").hidden = true;
+    element("map-hint").textContent = "The map is unavailable. Enter coordinates below.";
+    return;
+  }
+  locationMap = leaflet.map("location-map", { scrollWheelZoom: false });
+  locationMap.fitBounds([[6.5, 67], [37.5, 98]], { padding: [12, 12] });
+  const tiles = leaflet.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  }).addTo(locationMap);
+  tiles.on("tileerror", () => {
+    element("map-hint").textContent = "Some map tiles could not load. You can also enter coordinates below.";
+  });
+  locationMarker = leaflet.circleMarker([selectedArea.latitude, selectedArea.longitude], {
+    radius: 8, color: "#ffffff", weight: 3, fillColor: "#116248", fillOpacity: 1, interactive: false,
+  }).addTo(locationMap);
+  locationMap.on("click", ({ latlng }) => {
+    selectCoordinates(Number(latlng.lat.toFixed(5)), Number(latlng.wrap().lng.toFixed(5)), false);
+  });
+}
+
+element("location").addEventListener("change", (event) => {
+  const shortcut = event.target.value;
+  selectArea(areas[shortcut], shortcut);
+});
+element("place-search").addEventListener("submit", searchPlaces);
+element("map-picker").addEventListener("toggle", openLocationMap);
+element("coordinate-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  selectCoordinates(element("latitude").valueAsNumber, element("longitude").valueAsNumber, true);
+});
 element("threshold").addEventListener("change", showChance);
-element("period").addEventListener("change", () => updateScenes(areas[element("location").value]));
+element("period").addEventListener("change", () => updateScenes(selectedArea));
 for (const [id, period] of [["past-tab", "past"], ["future-tab", "future"]]) {
   element(id).addEventListener("click", () => { shownPeriod = period; chart(); });
 }
-updateArea();
+selectArea(selectedArea, "parbhani");
